@@ -13,7 +13,7 @@
   import Zufall from './Zufall.svelte'
   import Gruppen from './Gruppen.svelte'
   import Ruecklauf from './Ruecklauf.svelte'
-  import { ladeAbwesende, setzeAbwesend } from './lib/anwesenheit'
+  import { ladeMarkierungen, setzeMarkierung, wirksamAbwesend, nachTipp, type Markierungen } from './lib/anwesenheit'
   import { seriell } from './lib/seriell'
   import { ladeKlappStatus, type KlappStatus } from './lib/klapp'
   import { ladeFormsConfig, erzeugeGastlink, type FormsConfig } from './lib/gastlink-erzeugen'
@@ -99,23 +99,32 @@
   let modus = $state<'beobachten' | 'ruecklauf' | 'zufall' | 'gruppen' | 'anwesenheit'>('beobachten')
 
   // Abwesende des Tages: im Vault gespeichert (App/Anwesenheit/), gilt für alle Modi und Geräte
-  let abwesend = $state(new Set<string>())
+  // Markierungen von Hand (im Vault, alle Geräte) + Klapp → wirksame Abwesenheit
+  let markierungen = $state<Markierungen>({ abwesend: new Set(), anwesend: new Set() })
+  const klappJetzt = $derived(klapp?.jetzt ?? new Set<string>())
+  const abwesend = $derived(wirksamAbwesend(markierungen, klappJetzt))
   async function ladeAbwesend() {
     const k = klasse
     try {
-      const a = await ladeAbwesende(k)
-      if (klasse.id === k.id) abwesend = a
+      const m = await ladeMarkierungen(k)
+      if (klasse.id === k.id) markierungen = m
     } catch (e) { fehler = String(e) }
   }
   function toggleAbwesend(stem: string) {
     const k = klasse
-    const ab = !abwesend.has(stem)
-    const a = new Set(abwesend)
-    ab ? a.add(stem) : a.delete(stem)
-    abwesend = a   // sofort anzeigen
-    seriell(() => setzeAbwesend(k, stem, ab))
-      .then((neu) => { if (klasse.id === k.id) abwesend = neu })
+    const wert = nachTipp(markierungen, klappJetzt, stem)
+    const m: Markierungen = { abwesend: new Set(markierungen.abwesend), anwesend: new Set(markierungen.anwesend) }
+    m.abwesend.delete(stem); m.anwesend.delete(stem)
+    if (wert === 'abwesend') m.abwesend.add(stem)
+    if (wert === 'anwesend') m.anwesend.add(stem)
+    markierungen = m   // sofort anzeigen
+    seriell(() => setzeMarkierung(k, stem, wert))
+      .then((neu) => { if (klasse.id === k.id) markierungen = neu })
       .catch((e) => { fehler = String(e); ladeAbwesend() })
+  }
+  // Klapp neu abfragen, wenn älter als 5 Minuten
+  function klappAktuell() {
+    if (!klappLaedt && (!klapp || Date.now() - klapp.stand.getTime() > 5 * 60_000)) ladeKlapp()
   }
   const anwesend = $derived(sus.map((s) => s.stem).filter((s) => !abwesend.has(s)))
 
@@ -163,7 +172,7 @@
     auswahl = new Set()
     fehler = ''
     tagesListe = []
-    abwesend = new Set()
+    markierungen = { abwesend: new Set(), anwesend: new Set() }
     ladeAbwesend()
     if (cache.has(k.id)) {
       sus = cache.get(k.id)!
@@ -183,7 +192,8 @@
     await ladeHeute()
     ladeHinweise()
     klapp = null
-    if (modus === 'anwesenheit') ladeKlapp()
+    klappFehler = ''
+    ladeKlapp()   // immer: Klapp-Absenzen gelten auch für Zufall, Gruppen, Rücklauf
   }
 
   function toggle(stem: string) {
@@ -327,9 +337,9 @@
 
     <div class="modi">
       <button class:aktiv={modus === 'beobachten'} onclick={() => (modus = 'beobachten')}>Beobachten</button>
-      <button class:aktiv={modus === 'ruecklauf'} onclick={() => { modus = 'ruecklauf'; auswahl = new Set() }}>Rücklauf</button>
-      <button class:aktiv={modus === 'zufall'} onclick={() => { modus = 'zufall'; auswahl = new Set() }}>Zufall</button>
-      <button class:aktiv={modus === 'gruppen'} onclick={() => { modus = 'gruppen'; auswahl = new Set() }}>Gruppen</button>
+      <button class:aktiv={modus === 'ruecklauf'} onclick={() => { modus = 'ruecklauf'; auswahl = new Set(); klappAktuell() }}>Rücklauf</button>
+      <button class:aktiv={modus === 'zufall'} onclick={() => { modus = 'zufall'; auswahl = new Set(); klappAktuell() }}>Zufall</button>
+      <button class:aktiv={modus === 'gruppen'} onclick={() => { modus = 'gruppen'; auswahl = new Set(); klappAktuell() }}>Gruppen</button>
     </div>
 
     {#if modus === 'anwesenheit'}
@@ -341,7 +351,7 @@
       </div>
       {#if klappFehler}<p class="klapp-fehler">⚠ {klappFehler}</p>{/if}
       {#if klapp?.nichtZugeordnet.length}<p class="info-inline">In Klapp, aber ohne Profil: {klapp.nichtZugeordnet.join(', ')}</p>{/if}
-      <p class="info">Grün = da · Rot = fehlt laut Klapp · Orange = heute zeitweise abwesend. Antippen = von Hand als abwesend markieren (gilt für Zufall, Gruppen, Rücklauf).</p>
+      <p class="info">Grün = da · Rot = fehlt · Orange = heute zeitweise abwesend (jetzt da). Antippen wechselt da ↔ fehlt – auch gegen Klapp. Gilt für Zufall, Gruppen und Rücklauf.</p>
     {:else if modus === 'ruecklauf' && config}
       <Ruecklauf {klasse} {sus} {nameVon} {abwesend} buttons={config.buttons} erfasse={erfassen} />
     {:else if modus === 'zufall'}
@@ -350,7 +360,7 @@
       <Gruppen {klasse} {anwesend} alle={sus} {nameVon} />
     {/if}
     {#if (modus === 'zufall' || modus === 'gruppen') && sus.length}
-      <p class="info">Anwesenheit: antippen, wer fehlt ({abwesend.size} abwesend)</p>
+      <p class="info">Anwesenheit: {abwesend.size} abwesend{klapp ? ' (inkl. Klapp)' : ''} – antippen zum Ändern{klappFehler ? ' · ⚠ Klapp nicht verfügbar' : ''}</p>
     {/if}
 
     {#if wartend > 0}
@@ -380,15 +390,19 @@
     <div class="raster">
       {#each sus as s (s.stem)}
         <button class="kachel" class:gewaehlt={modus === 'beobachten' && auswahl.has(s.stem)}
-          class:abwesend={modus !== 'beobachten' && abwesend.has(s.stem)}
+          class:abwesend={modus !== 'beobachten' && modus !== 'anwesenheit' && abwesend.has(s.stem)}
           class:abwesend-leicht={modus === 'beobachten' && abwesend.has(s.stem)}
           class:mit-hinweis={modus === 'beobachten' && hinweisStems.has(s.stem)}
-          class:klapp-da={modus === 'anwesenheit' && !!klapp && !klapp.jetzt.has(s.stem) && !klapp.heute.has(s.stem)}
-          class:klapp-fehlt={modus === 'anwesenheit' && !!klapp && klapp.jetzt.has(s.stem)}
-          class:klapp-zeitweise={modus === 'anwesenheit' && !!klapp && !klapp.jetzt.has(s.stem) && klapp.heute.has(s.stem)}
+          class:klapp-da={modus === 'anwesenheit' && !abwesend.has(s.stem) && !(klapp?.heute.has(s.stem) && !markierungen.anwesend.has(s.stem))}
+          class:klapp-fehlt={modus === 'anwesenheit' && abwesend.has(s.stem)}
+          class:klapp-zeitweise={modus === 'anwesenheit' && !abwesend.has(s.stem) && !!klapp?.heute.has(s.stem) && !markierungen.anwesend.has(s.stem)}
           onclick={() => (modus === 'beobachten' ? toggle(s.stem) : toggleAbwesend(s.stem))}>
           {s.anzeige}
-          {#if modus === 'anwesenheit' && klappText(s.stem)}<span class="klapp-zeit">{klappText(s.stem)}</span>{/if}
+          {#if modus === 'anwesenheit'}
+            {#if markierungen.anwesend.has(s.stem)}<span class="klapp-zeit">da (trotz Klapp)</span>
+            {:else if markierungen.abwesend.has(s.stem)}<span class="klapp-zeit">fehlt (von Hand)</span>
+            {:else if klappText(s.stem)}<span class="klapp-zeit">{klappText(s.stem)}</span>{/if}
+          {/if}
         </button>
       {/each}
     </div>
