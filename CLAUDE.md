@@ -13,6 +13,7 @@ Spezifikation und Entscheide liegen im Obsidian-Vault: `06 Projekte/Schulalltag-
 - **Keine echten SuS-Namen oder sonstigen Personendaten im Repository** (auch nicht in Tests, Beispielen, Commits). Das Repo ist öffentlich.
 - Personendaten nur zur Laufzeit aus dem OneDrive laden.
 - Keine Diagnosen oder besonders schützenswerten Daten speichern.
+- **Klapp-API-Key nie im Code.** Die App liest ihn zur Laufzeit aus dem Vault (Pfad in `05 Vorlagen/App/Klapp.yaml`) und hält ihn nur im Speicher. Klapp-Zugriff aus der App ist **nur lesend** (Whitelist in `src/lib/klapp.ts`).
 
 ## Konventionen
 - UI-Texte auf Schweizer Hochdeutsch (ss statt ß), SuS = Schülerinnen und Schüler
