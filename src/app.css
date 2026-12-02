@@ -136,3 +136,4 @@ main.mit-leiste .toast { bottom: 250px; }
 .klapp-zeit { display: block; font-size: .7rem; font-weight: 400; color: var(--muted); margin-top: 2px; }
 .grund { border-left: 3px solid var(--rand); padding: 4px 0 4px 10px; white-space: pre-wrap; }
 .kachel { -webkit-touch-callout: none; user-select: none; }
+.halbtage { margin: 4px 0 0; padding-top: 8px; border-top: 1px solid var(--rand); }

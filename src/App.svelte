@@ -16,6 +16,7 @@
   import { ladeMarkierungen, setzeMarkierung, wirksamAbwesend, nachTipp, type Markierungen } from './lib/anwesenheit'
   import { seriell } from './lib/seriell'
   import { ladeKlappStatus, type KlappStatus } from './lib/klapp'
+  import { ladeHalbtage, type HalbtageStand } from './lib/halbtage'
   import { ladeFormsConfig, erzeugeGastlink, type FormsConfig } from './lib/gastlink-erzeugen'
   import { ladeHinweisConfig, semesterStart, ladeSemester, ladeQuittungen, quittieren, berechne, type HinweisConfig, type Hinweis } from './lib/hinweise'
 
@@ -124,15 +125,23 @@
   }
   // Langer Druck auf eine Kachel (nur Seite Anwesenheit): Klapp-Freitext anzeigen, nichts speichern
   let grundFuer = $state<string | null>(null)
+  let halbtage = $state<HalbtageStand | null>(null)
   let druckTimer: ReturnType<typeof setTimeout> | undefined
   let langGedrueckt = false
   function druckStart(stem: string) {
     if (modus !== 'anwesenheit') return
     langGedrueckt = false
     clearTimeout(druckTimer)
-    druckTimer = setTimeout(() => { langGedrueckt = true; grundFuer = stem; navigator.vibrate?.(30) }, 550)
+    druckTimer = setTimeout(() => { langGedrueckt = true; grundFuer = stem; navigator.vibrate?.(30); ladeHalbtageFuerDialog() }, 550)
   }
   function druckEnde() { clearTimeout(druckTimer) }
+  async function ladeHalbtageFuerDialog() {
+    const k = klasse
+    if (!hinweisConfig) hinweisConfig = await ladeHinweisConfig()
+    if (!hinweisConfig) return
+    const h = await ladeHalbtage(k, semesterStart(hinweisConfig))
+    if (klasse.id === k.id) halbtage = h
+  }
   function kachelKlick(stem: string) {
     if (langGedrueckt) { langGedrueckt = false; return }   // Klick nach langem Druck ignorieren
     modus === 'beobachten' ? toggle(stem) : toggleAbwesend(stem)
@@ -559,6 +568,10 @@
             {/each}
           {:else}
             <p class="info-inline">Keine Klapp-Absenz für heute.</p>
+          {/if}
+          {#if halbtage?.ht.has(grundFuer)}
+            <p class="halbtage">Halbtage Krankheit/Arzt dieses Semester: <strong>{halbtage.ht.get(grundFuer)}</strong>
+              <span class="info-inline">(Stand Import {halbtage.stand.slice(8, 10)}.{halbtage.stand.slice(5, 7)}.)</span></p>
           {/if}
           <div class="dialog-knoepfe"><button class="primary" onclick={() => (grundFuer = null)}>Schliessen</button></div>
         </div>
