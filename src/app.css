@@ -137,3 +137,12 @@ main.mit-leiste .toast { bottom: 250px; }
 .grund { border-left: 3px solid var(--rand); padding: 4px 0 4px 10px; white-space: pre-wrap; }
 .kachel { -webkit-touch-callout: none; user-select: none; }
 .halbtage { margin: 4px 0 0; padding-top: 8px; border-top: 1px solid var(--rand); }
+
+/* --- Sitzplan --- */
+.umschalter.ansicht { justify-content: center; margin-bottom: 8px; }
+.umschalter.ansicht button { padding: 6px 14px; font-size: .9rem; }
+.sitzplan { display: grid; gap: 6px 4px; }
+.sitzplan .kachel { min-height: 54px; font-size: .85rem; padding: 4px 2px; }
+.sitzplan .klapp-zeit { font-size: .6rem; }
+.platz-leer { min-height: 54px; }
+.pult { margin: 10px 0 12px auto; width: 40%; text-align: center; border: 1px dashed var(--rand); border-radius: 8px; padding: 6px; color: var(--muted); font-size: .85rem; }

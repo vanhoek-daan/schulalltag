@@ -17,6 +17,7 @@
   import { seriell } from './lib/seriell'
   import { ladeKlappStatus, type KlappStatus } from './lib/klapp'
   import { ladeHalbtage, type HalbtageStand } from './lib/halbtage'
+  import { ladeSitzplan, gaenge, type Sitzplan } from './lib/sitzplan'
   import { ladeFormsConfig, erzeugeGastlink, type FormsConfig } from './lib/gastlink-erzeugen'
   import { ladeHinweisConfig, semesterStart, ladeSemester, ladeQuittungen, quittieren, berechne, type HinweisConfig, type Hinweis } from './lib/hinweise'
 
@@ -124,6 +125,13 @@
       .catch((e) => { fehler = String(e); ladeAbwesend() })
   }
   // Langer Druck auf eine Kachel (nur Seite Anwesenheit): Klapp-Freitext anzeigen, nichts speichern
+  // Sitzplan (nur Anzeige auf der Seite Anwesenheit)
+  let sitzplan = $state<Sitzplan | null>(null)
+  let ansicht = $state<'raster' | 'sitzplan'>((() => { try { return localStorage.getItem('schulalltag.ansicht') === 'sitzplan' ? 'sitzplan' : 'raster' } catch { return 'raster' } })())
+  function setzeAnsicht(a: 'raster' | 'sitzplan') { ansicht = a; try { localStorage.setItem('schulalltag.ansicht', a) } catch { /* egal */ } }
+  const susNachStem = $derived(new Map(sus.map((s) => [s.stem.normalize('NFC'), s])))
+  const nichtImPlan = $derived(sitzplan ? sus.filter((s) => !sitzplan!.reihen.some((r) => r.includes(s.stem.normalize('NFC')))) : [])
+
   let grundFuer = $state<string | null>(null)
   let halbtage = $state<HalbtageStand | null>(null)
   let druckTimer: ReturnType<typeof setTimeout> | undefined
@@ -222,6 +230,8 @@
     ladeHinweise()
     klapp = null
     klappFehler = ''
+    sitzplan = null
+    ladeSitzplan(k).then((p) => { if (klasse.id === k.id) sitzplan = p })
     ladeKlapp()   // immer: Klapp-Absenzen gelten auch für Zufall, Gruppen, Rücklauf
   }
 
@@ -415,9 +425,7 @@
       {/if}
     {/if}
 
-    {#if modus !== 'ruecklauf'}
-    <div class="raster">
-      {#each sus as s (s.stem)}
+    {#snippet kachel(s: Sus)}
         <button class="kachel" class:gewaehlt={modus === 'beobachten' && auswahl.has(s.stem)}
           class:abwesend={modus !== 'beobachten' && modus !== 'anwesenheit' && abwesend.has(s.stem)}
           class:abwesend-leicht={modus === 'beobachten' && abwesend.has(s.stem)}
@@ -435,6 +443,40 @@
             {:else if klappText(s.stem)}<span class="klapp-zeit">{klappText(s.stem)}</span>{/if}
           {/if}
         </button>
+    {/snippet}
+
+    {#if modus === 'anwesenheit' && sitzplan}
+      <div class="umschalter ansicht">
+        <button class:aktiv={ansicht === 'raster'} onclick={() => setzeAnsicht('raster')}>Namen</button>
+        <button class:aktiv={ansicht === 'sitzplan'} onclick={() => setzeAnsicht('sitzplan')}>Sitzplan</button>
+      </div>
+    {/if}
+
+    {#if modus === 'anwesenheit' && sitzplan && ansicht === 'sitzplan'}
+      {@const g = gaenge(sitzplan)}
+      <div class="sitzplan" style:grid-template-columns={g.map((x) => (x ? '14px' : 'minmax(0, 1fr)')).join(' ')}>
+        {#each sitzplan.reihen as reihe}
+          {#each reihe as platz, i}
+            {#if platz && susNachStem.get(platz)}
+              {@render kachel(susNachStem.get(platz)!)}
+            {:else if g[i]}
+              <div></div>
+            {:else}
+              <div class="platz-leer"></div>
+            {/if}
+          {/each}
+        {/each}
+      </div>
+      <div class="pult">Pult</div>
+      {#if nichtImPlan.length}
+        <p class="info-inline">Nicht im Sitzplan:</p>
+        <div class="raster">{#each nichtImPlan as s (s.stem)}{@render kachel(s)}{/each}</div>
+      {/if}
+      {#if sitzplan.stand}<p class="info-inline">Sitzplan Stand {sitzplan.stand} · ändern in App/Sitzplan.yaml</p>{/if}
+    {:else if modus !== 'ruecklauf'}
+    <div class="raster">
+      {#each sus as s (s.stem)}
+        {@render kachel(s)}
       {/each}
     </div>
     {/if}
