@@ -47,7 +47,8 @@ async function klapp(methode: 'GET' | 'POST', pfad: string, json?: unknown): Pro
   return res.json()
 }
 
-export interface KlappAbsenz { von: Date; bis: Date; ganzerTag: boolean; joker: boolean }
+// text: Freitext der Eltern – nur anzeigen, nie speichern
+export interface KlappAbsenz { von: Date; bis: Date; ganzerTag: boolean; joker: boolean; text: string }
 export interface KlappStatus {
   jetzt: Set<string>                      // SuS, die im Moment fehlen
   heute: Map<string, KlappAbsenz[]>       // alle Absenzen heute pro SuS
@@ -76,7 +77,7 @@ export function werteAus(daten: any[], klasseMuster: RegExp | null, sus: Sus[], 
       const name = `${st.first_name} ${st.last_name}`
       const stem = zuo.get(norm(name)) ?? nachName.get(norm(name))
       if (!stem) { if (!res.nichtZugeordnet.includes(name)) res.nichtZugeordnet.push(name); continue }
-      const e: KlappAbsenz = { von, bis, ganzerTag: !!a.is_all_day, joker: !!a.is_joker_day }
+      const e: KlappAbsenz = { von, bis, ganzerTag: !!a.is_all_day, joker: !!a.is_joker_day, text: String(a.description ?? '').trim() }
       res.heute.set(stem, [...(res.heute.get(stem) ?? []), e])
       if (von <= jetzt && jetzt < bis) res.jetzt.add(stem)
     }

@@ -122,6 +122,26 @@
       .then((neu) => { if (klasse.id === k.id) markierungen = neu })
       .catch((e) => { fehler = String(e); ladeAbwesend() })
   }
+  // Langer Druck auf eine Kachel (nur Seite Anwesenheit): Klapp-Freitext anzeigen, nichts speichern
+  let grundFuer = $state<string | null>(null)
+  let druckTimer: ReturnType<typeof setTimeout> | undefined
+  let langGedrueckt = false
+  function druckStart(stem: string) {
+    if (modus !== 'anwesenheit') return
+    langGedrueckt = false
+    clearTimeout(druckTimer)
+    druckTimer = setTimeout(() => { langGedrueckt = true; grundFuer = stem; navigator.vibrate?.(30) }, 550)
+  }
+  function druckEnde() { clearTimeout(druckTimer) }
+  function kachelKlick(stem: string) {
+    if (langGedrueckt) { langGedrueckt = false; return }   // Klick nach langem Druck ignorieren
+    modus === 'beobachten' ? toggle(stem) : toggleAbwesend(stem)
+  }
+  function zeitText(a: { von: Date; bis: Date; ganzerTag: boolean }) {
+    return a.ganzerTag || (a.von.getHours() === 0 && a.bis.getHours() >= 23) ? 'ganzer Tag'
+      : `${a.von.toLocaleDateString('de-CH')} ${zeitKurz(a.von)} – ${a.bis.toLocaleDateString('de-CH')} ${zeitKurz(a.bis)}`
+  }
+
   // Klapp neu abfragen, wenn älter als 5 Minuten
   function klappAktuell() {
     if (!klappLaedt && (!klapp || Date.now() - klapp.stand.getTime() > 5 * 60_000)) ladeKlapp()
@@ -351,7 +371,7 @@
       </div>
       {#if klappFehler}<p class="klapp-fehler">⚠ {klappFehler}</p>{/if}
       {#if klapp?.nichtZugeordnet.length}<p class="info-inline">In Klapp, aber ohne Profil: {klapp.nichtZugeordnet.join(', ')}</p>{/if}
-      <p class="info">Grün = da · Rot = fehlt · Orange = heute zeitweise abwesend (jetzt da). Antippen wechselt da ↔ fehlt – auch gegen Klapp. Gilt für Zufall, Gruppen und Rücklauf.</p>
+      <p class="info">Grün = da · Rot = fehlt · Orange = heute zeitweise abwesend (jetzt da). Antippen wechselt da ↔ fehlt – auch gegen Klapp. Gilt für Zufall, Gruppen und Rücklauf. Lange drücken = Grund aus Klapp.</p>
     {:else if modus === 'ruecklauf' && config}
       <Ruecklauf {klasse} {sus} {nameVon} {abwesend} buttons={config.buttons} erfasse={erfassen} />
     {:else if modus === 'zufall'}
@@ -396,7 +416,9 @@
           class:klapp-da={modus === 'anwesenheit' && !abwesend.has(s.stem) && !(klapp?.heute.has(s.stem) && !markierungen.anwesend.has(s.stem))}
           class:klapp-fehlt={modus === 'anwesenheit' && abwesend.has(s.stem)}
           class:klapp-zeitweise={modus === 'anwesenheit' && !abwesend.has(s.stem) && !!klapp?.heute.has(s.stem) && !markierungen.anwesend.has(s.stem)}
-          onclick={() => (modus === 'beobachten' ? toggle(s.stem) : toggleAbwesend(s.stem))}>
+          onclick={() => kachelKlick(s.stem)}
+          onpointerdown={() => druckStart(s.stem)} onpointerup={druckEnde} onpointerleave={druckEnde} onpointercancel={druckEnde}
+          oncontextmenu={(e) => { if (modus === 'anwesenheit') e.preventDefault() }}>
           {s.anzeige}
           {#if modus === 'anwesenheit'}
             {#if markierungen.anwesend.has(s.stem)}<span class="klapp-zeit">da (trotz Klapp)</span>
@@ -520,6 +542,25 @@
             <button class="primary" onclick={() => kopieren(gastlink)}>Kopieren</button>
             <button onclick={() => (gastlink = '')}>Schliessen</button>
           </div>
+        </div>
+      </div>
+    {/if}
+
+    {#if grundFuer}
+      <div class="dialog-hg" role="presentation" onclick={(e) => e.target === e.currentTarget && (grundFuer = null)}>
+        <div class="dialog">
+          <h2>{nameVon(grundFuer)} – Klapp heute</h2>
+          {#if klapp?.heute.get(grundFuer)?.length}
+            {#each klapp.heute.get(grundFuer) ?? [] as a}
+              <div class="grund">
+                <div class="info-inline">{a.joker ? 'Jokertag · ' : ''}{zeitText(a)}</div>
+                <div>{a.text || '(kein Text)'}</div>
+              </div>
+            {/each}
+          {:else}
+            <p class="info-inline">Keine Klapp-Absenz für heute.</p>
+          {/if}
+          <div class="dialog-knoepfe"><button class="primary" onclick={() => (grundFuer = null)}>Schliessen</button></div>
         </div>
       </div>
     {/if}

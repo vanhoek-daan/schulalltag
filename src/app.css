@@ -134,3 +134,5 @@ main.mit-leiste .toast { bottom: 250px; }
   .kachel.klapp-da { background: #173d24; } .kachel.klapp-fehlt { background: #4a1f1a; } .kachel.klapp-zeitweise { background: #4a3514; }
 }
 .klapp-zeit { display: block; font-size: .7rem; font-weight: 400; color: var(--muted); margin-top: 2px; }
+.grund { border-left: 3px solid var(--rand); padding: 4px 0 4px 10px; white-space: pre-wrap; }
+.kachel { -webkit-touch-callout: none; user-select: none; }
